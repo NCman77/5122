@@ -1,0 +1,926 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>日常對獎選物 - 台灣彩券</title>
+    
+    <!-- 引入 Tailwind CSS 進行排版 -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    
+    <!-- 引入 React 與 Babel 讓瀏覽器能直接執行 React 代碼 -->
+    <script src="https://unpkg.com/react@18/umd/react.production.min.js" crossorigin></script>
+    <script src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js" crossorigin></script>
+    <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+    
+    <!-- 引入 Lucide 圖標 -->
+    <script src="https://unpkg.com/lucide@latest"></script>
+
+    <style>
+        /* 隱藏捲軸的樣式 */
+        .hide-scrollbar::-webkit-scrollbar { display: none; }
+        .hide-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+        
+        /* 載入動畫 */
+        @keyframes fade-in-up {
+            from { opacity: 0; transform: translateY(10px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+        .animate-in { animation: fade-in-up 0.5s ease-out forwards; }
+    </style>
+</head>
+<body class="bg-[#FAF9F7] text-[#4A4643] font-sans antialiased">
+    
+    <!-- React 應用程式的掛載點 -->
+    <div id="root"></div>
+
+    <!-- React 主程式邏輯 -->
+    <script type="text/babel">
+        const { useState, useEffect, useRef } = React;
+
+        // --- Lucide 圖標封裝組件 ---
+        const Icon = ({ name, size = 20, className = "" }) => {
+            const iconRef = useRef(null);
+
+            useEffect(() => {
+                if (iconRef.current && window.lucide) {
+                    iconRef.current.innerHTML = `<i data-lucide="${name}"></i>`;
+                    window.lucide.createIcons({ root: iconRef.current });
+                    const svgElement = iconRef.current.querySelector('svg');
+                    if (svgElement) {
+                        svgElement.style.width = `${size}px`;
+                        svgElement.style.height = `${size}px`;
+                    }
+                }
+            }, [name, size]);
+
+            return <span ref={iconRef} className={`inline-flex items-center justify-center ${className}`}></span>;
+        };
+
+        // === 彩券遊戲設定 ===
+        const GAMES = [
+          { id: 'SuperLotto638', name: '威力彩', mainCount: 6, mainMax: 38, specialCount: 1, specialMax: 8 },
+          { id: 'Lotto649', name: '大樂透', mainCount: 6, mainMax: 49, specialCount: 0, specialMax: 0, hasSpecialInDraw: true },
+          { id: 'Daily539', name: '今彩539', mainCount: 5, mainMax: 39, specialCount: 0, specialMax: 0 },
+          { id: '39M5', name: '39樂合彩', mainCount: 4, mainMax: 39, specialCount: 0, specialMax: 0, placeholder: '2~4碼' },
+          { id: '49M6', name: '49樂合彩', mainCount: 4, mainMax: 49, specialCount: 0, specialMax: 0, placeholder: '2~4碼' },
+          { id: '3D', name: '3星彩', mainCount: 3, mainMax: 9, isDigit: true },
+          { id: '4D', name: '4星彩', mainCount: 4, mainMax: 9, isDigit: true },
+          { id: 'Bingo', name: '賓果賓果', mainCount: 10, mainMax: 80, specialCount: 0, specialMax: 0, hasSpecialInDraw: true, placeholder: '1~10碼' },
+        ];
+
+        // === 賓果賓果 各星數對中球數獎金表 ===
+        const BINGO_PRIZES = {
+          10: { 10: 5000000, 9: 250000, 8: 25000, 7: 2500, 6: 250, 5: 25 },
+          9: { 9: 1000000, 8: 25000, 7: 3000, 6: 500, 5: 100, 4: 25 },
+          8: { 8: 500000, 7: 20000, 6: 1000, 5: 200, 4: 25 },
+          7: { 7: 80000, 6: 3000, 5: 300, 4: 50, 3: 25 },
+          6: { 6: 25000, 5: 1000, 4: 150, 3: 25 },
+          5: { 5: 7500, 4: 1000, 3: 75 },
+          4: { 4: 1000, 3: 100, 2: 25 },
+          3: { 3: 500, 2: 50 },
+          2: { 2: 75, 1: 25 },
+          1: { 1: 50 }
+        };
+
+        // === 模擬資料產生器 ===
+        const generateMockData = (game) => {
+          let draws = [];
+          const today = new Date();
+          
+          for (let i = 0; i < 5; i++) {
+            let main = [];
+            let drawMainCount = game.id === 'Bingo' ? 20 : game.mainCount;
+            if (game.id === '39M5') drawMainCount = 5; 
+            if (game.id === '49M6') drawMainCount = 6;
+
+            while (main.length < drawMainCount) {
+              let r = Math.floor(Math.random() * (game.mainMax)) + (game.isDigit ? 0 : 1);
+              let str = r.toString().padStart(game.isDigit ? 1 : 2, '0');
+              if (game.isDigit || !main.includes(str)) main.push(str);
+            }
+            if (!game.isDigit) main.sort((a, b) => parseInt(a) - parseInt(b));
+
+            let special = [];
+            if (game.specialCount > 0 || game.hasSpecialInDraw) {
+              let max = game.specialMax || 8;
+              if (game.id === 'Lotto649') max = 49;
+              if (game.id === 'Bingo') max = 80;
+              let r = Math.floor(Math.random() * max) + 1;
+              special.push(r.toString().padStart(2, '0'));
+            }
+
+            const drawDate = new Date(today);
+            drawDate.setDate(today.getDate() - i);
+
+            draws.push({
+              period: `113000${100 - i}`,
+              date: drawDate.toISOString().split('T')[0],
+              numbers: main,
+              special: special,
+              rawItem: { mock: true },
+              time: game.id === 'Bingo' ? '07:05' : undefined
+            });
+          }
+          return draws;
+        };
+
+        function App() {
+          const [activeGameId, setActiveGameId] = useState(GAMES[0].id);
+          const [draws, setDraws] = useState([]);
+          const [selectedDrawPeriod, setSelectedDrawPeriod] = useState('');
+          const [isLoading, setIsLoading] = useState(false);
+          const [usingMock, setUsingMock] = useState(false);
+          
+          const [userMainPicks, setUserMainPicks] = useState(Array(GAMES[0].mainCount).fill(''));
+          const [userSpecialPicks, setUserSpecialPicks] = useState(Array(GAMES[0].specialCount).fill(''));
+          
+          const [checkResult, setCheckResult] = useState(null);
+          const [multiCheckResult, setMultiCheckResult] = useState(null);
+          const [backtestCount, setBacktestCount] = useState(40);
+          
+          // 新增：期數與倍數狀態
+          const [bingoPeriods, setBingoPeriods] = useState(1); 
+          const [bingoMultiplier, setBingoMultiplier] = useState(1); 
+
+          const getTaiwanDateString = () => {
+            const d = new Date();
+            const utc = d.getTime() + (d.getTimezoneOffset() * 60000);
+            const taiwanDate = new Date(utc + (3600000 * 8));
+            return taiwanDate.toISOString().split('T')[0];
+          };
+
+          const [bingoDate, setBingoDate] = useState(getTaiwanDateString());
+
+          const activeGame = GAMES.find(g => g.id === activeGameId);
+
+          useEffect(() => {
+            setUserMainPicks(Array(activeGame.mainCount).fill(''));
+            setUserSpecialPicks(Array(activeGame.specialCount).fill(''));
+            setCheckResult(null);
+            setMultiCheckResult(null);
+            fetchData(activeGame, activeGame.id === 'Bingo' ? bingoDate : null);
+          }, [activeGameId]);
+
+          // 當選擇其他日期時，重新抓取資料
+          const handleDateChange = (newDate) => {
+            setBingoDate(newDate);
+            fetchData(activeGame, newDate);
+          };
+
+          // 一鍵清除輸入的號碼
+          const clearPicks = () => {
+            setUserMainPicks(Array(activeGame.mainCount).fill(''));
+            setUserSpecialPicks(Array(activeGame.specialCount).fill(''));
+            setCheckResult(null);
+            setMultiCheckResult(null);
+          };
+
+          const fetchData = async (game, overrideDate = null) => {
+            setIsLoading(true);
+            setCheckResult(null);
+            setMultiCheckResult(null);
+            try {
+              const today = new Date();
+              const endMonth = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}`;
+              const startD = new Date(today.setMonth(today.getMonth() - 2));
+              const startMonth = `${startD.getFullYear()}-${String(startD.getMonth() + 1).padStart(2, '0')}`;
+              
+              // 決定要抓取的日期
+              const targetDateStr = overrideDate || (game.id === 'Bingo' ? bingoDate : getTaiwanDateString());
+
+              const API_BASE = "https://api.taiwanlottery.com/TLCAPIWeB/Lottery/";
+              let url = '';
+              
+              switch(game.id) {
+                case 'SuperLotto638': url = `${API_BASE}SuperLotto638Result?period&month=${startMonth}&endMonth=${endMonth}&pageNum=1&pageSize=20`; break;
+                case 'Lotto649': url = `${API_BASE}Lotto649Result?period&month=${startMonth}&endMonth=${endMonth}&pageNum=1&pageSize=20`; break;
+                case 'Daily539': url = `${API_BASE}Daily539Result?period&month=${startMonth}&endMonth=${endMonth}&pageNum=1&pageSize=20`; break;
+                case '39M5': url = `${API_BASE}39M5Result?period&month=${startMonth}&endMonth=${endMonth}&pageNum=1&pageSize=20`; break;
+                case '49M6': url = `${API_BASE}49M6Result?period&month=${startMonth}&endMonth=${endMonth}&pageNum=1&pageSize=20`; break;
+                case '3D': url = `${API_BASE}3DResult?period&month=${startMonth}&endMonth=${endMonth}&pageNum=1&pageSize=20`; break;
+                case '4D': url = `${API_BASE}4DResult?period&month=${startMonth}&endMonth=${endMonth}&pageNum=1&pageSize=20`; break;
+                case 'Bingo': url = `${API_BASE}BingoResult?openDate=${targetDateStr}&pageNum=1&pageSize=300`; break;
+                default: url = '';
+              }
+
+              const response = await fetch(url);
+              if (!response.ok) throw new Error('API request failed');
+              const json = await response.json();
+              
+              const extractArray = (obj) => {
+                if (!obj) return [];
+                if (Array.isArray(obj) && obj.length > 0 && typeof obj[0] === 'object') return obj;
+                if (typeof obj === 'object') {
+                  for (let key in obj) {
+                    if (Array.isArray(obj[key]) && obj[key].length > 0 && typeof obj[key][0] === 'object') return obj[key];
+                    if (typeof obj[key] === 'object') {
+                      const res = extractArray(obj[key]);
+                      if (res.length > 0) return res;
+                    }
+                  }
+                }
+                return [];
+              };
+
+              const dataArray = extractArray(json.content || json);
+              if (dataArray.length === 0) throw new Error('No data found');
+
+              let formattedDraws = dataArray.map((item, index) => {
+                let numbers = [];
+                let special = [];
+                const expectedCount = game.id === 'Bingo' ? 20 : (game.id === '39M5' ? 5 : (game.id === '49M6' ? 6 : game.mainCount));
+
+                const possibleKeys = ['drawNumberSize', 'drawNumberAppear', 'sizeOrder', 'appearOrder', 'numbers', 'drawNumbers', 'number', 'result'];
+                for (let key of possibleKeys) {
+                  if (item[key]) {
+                    let val = item[key];
+                    if (typeof val === 'string') val = val.split(',');
+                    if (Array.isArray(val) && val.length >= expectedCount) {
+                      numbers = val;
+                      break;
+                    }
+                  }
+                }
+
+                if (numbers.length === 0) {
+                  for (let key in item) {
+                    let val = item[key];
+                    if (typeof val === 'string' && val.includes(',')) val = val.split(',');
+                    if (Array.isArray(val) && val.length >= expectedCount) {
+                      numbers = val;
+                      break;
+                    }
+                  }
+                }
+
+                numbers = numbers.map(n => String(n).trim());
+
+                if (item.superNumber) special = [item.superNumber];
+                else if (item.specialNumber) special = [item.specialNumber];
+                else if (item.secondSectionNumber) special = [item.secondSectionNumber];
+                special = special.map(n => String(n).trim());
+
+                let itemDate = item.drawDate || item.openDate || (game.id === 'Bingo' ? targetDateStr : "");
+                if (typeof itemDate === 'string' && itemDate.includes('T')) itemDate = itemDate.split('T')[0];
+
+                let itemPeriod = item.period || item.drawTerm || item.issue || `Draw-${index}`;
+                if (typeof itemPeriod === 'object') itemPeriod = String(itemPeriod.id || JSON.stringify(itemPeriod));
+
+                return {
+                  period: String(itemPeriod),
+                  date: itemDate,
+                  numbers: numbers.slice(0, expectedCount),
+                  special: special,
+                  rawItem: item
+                };
+              });
+
+              // --- 精準換算賓果時間邏輯 ---
+              if (game.id === 'Bingo') {
+                let minPeriod = Infinity;
+                formattedDraws.forEach(d => {
+                  const pNum = parseInt(d.period, 10);
+                  if (!isNaN(pNum) && pNum < minPeriod) minPeriod = pNum;
+                });
+
+                formattedDraws = formattedDraws.map(d => {
+                  const pNum = parseInt(d.period, 10);
+                  if (!isNaN(pNum) && minPeriod !== Infinity) {
+                    const offsetIndex = pNum - minPeriod;
+                    const totalMins = 7 * 60 + 5 + (offsetIndex * 5); // 07:05 = 425 minutes
+                    const hh = String(Math.floor(totalMins / 60) % 24).padStart(2, '0');
+                    const mm = String(totalMins % 60).padStart(2, '0');
+                    d.time = `${hh}:${mm}`;
+                  }
+                  return d;
+                });
+
+                // 確保下拉選單顯示順序是最新在最上面（期數由大到小）
+                formattedDraws.sort((a, b) => parseInt(b.period) - parseInt(a.period));
+              }
+
+              setDraws(formattedDraws);
+              setSelectedDrawPeriod(formattedDraws[0].period);
+              setUsingMock(false);
+
+            } catch (error) {
+              console.warn("API Error:", error);
+              const mockData = generateMockData(game);
+              setDraws(mockData);
+              setSelectedDrawPeriod(mockData[0].period);
+              setUsingMock(true);
+            } finally {
+              setIsLoading(false);
+            }
+          };
+
+          const handleMainPickChange = (index, value) => {
+            const newPicks = [...userMainPicks];
+            if (value === '' || /^\d+$/.test(value)) {
+              if (value !== '' && !activeGame.isDigit) {
+                 if (parseInt(value, 10) > activeGame.mainMax) return;
+              }
+              newPicks[index] = value;
+              setUserMainPicks(newPicks);
+            }
+          };
+
+          const handleSpecialPickChange = (index, value) => {
+            const newPicks = [...userSpecialPicks];
+            if (value === '' || /^\d+$/.test(value)) {
+              if (value !== '' && parseInt(value, 10) > activeGame.specialMax) return;
+              newPicks[index] = value;
+              setUserSpecialPicks(newPicks);
+            }
+          };
+
+          const runCheck = () => {
+            setMultiCheckResult(null); 
+
+            const selectedDraw = draws.find(d => d.period === selectedDrawPeriod) || (draws.length > 0 ? draws[0] : null);
+            if (!selectedDraw) return;
+            
+            const dMain = selectedDraw.numbers.map(v => parseInt(v, 10));
+            const dSpec = selectedDraw.special.map(v => parseInt(v, 10));
+
+            let mainMatchIndices = [];
+            let specialMatchIndices = [];
+
+            if (activeGame.isDigit) {
+              userMainPicks.forEach((strVal, idx) => {
+                const num = strVal !== '' ? parseInt(strVal, 10) : NaN;
+                if (!isNaN(num) && num === dMain[idx]) {
+                  mainMatchIndices.push(idx);
+                }
+              });
+            } else {
+              userMainPicks.forEach((strVal, uIdx) => {
+                const num = strVal !== '' ? parseInt(strVal, 10) : NaN;
+                if (!isNaN(num)) {
+                  const dIdx = dMain.indexOf(num);
+                  if (dIdx !== -1) {
+                    mainMatchIndices.push(uIdx);
+                  }
+                }
+              });
+
+              userSpecialPicks.forEach((strVal, uIdx) => {
+                const num = strVal !== '' ? parseInt(strVal, 10) : NaN;
+                if (!isNaN(num) && dSpec.includes(num)) {
+                  specialMatchIndices.push(uIdx);
+                }
+              });
+            }
+
+            setCheckResult({
+              mainMatches: mainMatchIndices,
+              specialMatches: specialMatchIndices,
+              timestamp: Date.now() 
+            });
+          };
+
+          const handleMultiCheck = () => {
+            if (activeGame.id !== 'Bingo') return;
+            
+            setCheckResult(null); 
+
+            const uMain = userMainPicks.map(v => v.trim()).filter(v => v !== '').map(v => parseInt(v, 10));
+            const stars = uMain.length;
+
+            if (stars === 0) {
+              alert("請至少輸入一個號碼才能進行全期對獎喔！");
+              return;
+            }
+
+            let parsedMultiplier = parseInt(bingoMultiplier, 10);
+            if (isNaN(parsedMultiplier) || parsedMultiplier < 1) parsedMultiplier = 1;
+
+            let totalWin = 0;
+            let winningDraws = [];
+
+            draws.forEach(draw => {
+              const dMain = draw.numbers.map(v => parseInt(v, 10));
+              let matchCount = 0;
+              
+              uMain.forEach(num => {
+                if (dMain.includes(num)) matchCount++;
+              });
+
+              const basePrize = BINGO_PRIZES[stars] && BINGO_PRIZES[stars][matchCount] ? BINGO_PRIZES[stars][matchCount] : 0;
+              const prize = basePrize * parsedMultiplier;
+              
+              if (prize > 0) {
+                totalWin += prize;
+                winningDraws.push({
+                  period: draw.period,
+                  date: draw.date,
+                  time: draw.time,
+                  matchCount: matchCount,
+                  prize: prize
+                });
+              }
+            });
+
+            // 今日全期掃描花費：1注 × 掃描期數 × 倍數 × 25
+            const totalCost = 1 * draws.length * parsedMultiplier * 25;
+
+            setMultiCheckResult({
+              type: 'today',
+              stars,
+              multiplier: parsedMultiplier,
+              totalDraws: draws.length,
+              totalCost,
+              totalWin,
+              winningDraws,
+              targetDate: bingoDate,
+              timestamp: Date.now() 
+            });
+          };
+
+          const handleBacktestCheck = () => {
+            if (activeGame.id !== 'Bingo') return;
+            
+            setCheckResult(null);
+
+            const uMain = userMainPicks.map(v => v.trim()).filter(v => v !== '').map(v => parseInt(v, 10));
+            const stars = uMain.length;
+
+            if (stars === 0) {
+              alert("請至少輸入一個號碼才能進行對獎喔！");
+              return;
+            }
+
+            const startIndex = draws.findIndex(d => d.period === selectedDrawPeriod);
+            if (startIndex === -1) return;
+
+            let parsedCount = parseInt(backtestCount, 10);
+            if (isNaN(parsedCount) || parsedCount < 1) {
+              alert("請輸入有效的回測期數（至少 1 期）");
+              return;
+            }
+
+            let parsedMultiplier = parseInt(bingoMultiplier, 10);
+            if (isNaN(parsedMultiplier) || parsedMultiplier < 1) parsedMultiplier = 1;
+
+            let targetDraws = [];
+            for (let i = 0; i < parsedCount; i++) {
+              const drawIndex = startIndex + i;
+              if (drawIndex < draws.length) {
+                targetDraws.push(draws[drawIndex]);
+              }
+            }
+
+            if (targetDraws.length === 0) return;
+
+            let totalWin = 0;
+            let winningDraws = [];
+
+            targetDraws.forEach(draw => {
+              const dMain = draw.numbers.map(v => parseInt(v, 10));
+              let matchCount = 0;
+              
+              uMain.forEach(num => {
+                if (dMain.includes(num)) matchCount++;
+              });
+
+              const basePrize = BINGO_PRIZES[stars] && BINGO_PRIZES[stars][matchCount] ? BINGO_PRIZES[stars][matchCount] : 0;
+              const prize = basePrize * parsedMultiplier;
+              
+              if (prize > 0) {
+                totalWin += prize;
+                winningDraws.push({
+                  period: draw.period,
+                  date: draw.date,
+                  time: draw.time,
+                  matchCount: matchCount,
+                  prize: prize
+                });
+              }
+            });
+
+            // 回測花費：1注 × 回測期數 × 倍數 × 25
+            const totalCost = 1 * parsedCount * parsedMultiplier * 25;
+
+            setMultiCheckResult({
+              type: 'backtest',
+              stars,
+              multiplier: parsedMultiplier,
+              requestedCount: parsedCount,
+              actualCount: targetDraws.length,
+              startPeriod: selectedDrawPeriod,
+              endPeriod: targetDraws[targetDraws.length - 1].period, 
+              totalCost,
+              totalWin,
+              winningDraws,
+              timestamp: Date.now() 
+            });
+          };
+
+          const selectedDraw = draws.find(d => d.period === selectedDrawPeriod) || (draws.length > 0 ? draws[0] : null);
+
+          const Ball = ({ number, isSpecial = false, isMatched = false, isDigit = false }) => {
+            let bg = isSpecial 
+              ? (isMatched ? 'bg-[#C89F9C] text-white border-[#C89F9C]' : 'bg-[#FAF4F3] text-[#A67C79] border-[#EADBE0]') 
+              : (isMatched ? 'bg-[#C5BAA1] text-white border-[#C5BAA1]' : 'bg-[#F4F2EE] text-[#79746E] border-[#E6E2DC]');
+            
+            if (isDigit) {
+              return (
+                <div className={`w-10 h-12 flex items-center justify-center text-xl font-medium rounded-md border shadow-sm m-1 transition-all ${bg}`}>
+                  {number}
+                </div>
+              );
+            }
+
+            return (
+              <div className={`w-10 h-10 sm:w-12 sm:h-12 flex items-center justify-center text-lg sm:text-xl font-medium rounded-full border shadow-sm m-1 transition-all ${bg}`}>
+                {number}
+              </div>
+            );
+          };
+
+          return (
+            <div className="min-h-screen bg-[#FAF9F7] text-[#4A4643] font-sans pb-12 tracking-wide">
+              <header className="bg-white/80 backdrop-blur-md sticky top-0 z-10 border-b border-[#EBE8E3] shadow-sm">
+                <div className="max-w-4xl mx-auto px-5 py-4 flex items-center justify-between">
+                  <div className="flex items-center gap-3">
+                    <Icon name="trophy" size={22} className="text-[#C5BAA1]" />
+                    <h1 className="text-lg font-medium tracking-widest text-[#5C5752]">日常對獎選物</h1>
+                  </div>
+                  <button 
+                    onClick={() => fetchData(activeGame, activeGame.id === 'Bingo' ? bingoDate : null)}
+                    className="p-2 text-[#9A938A] hover:text-[#5C5752] hover:bg-[#F4F2EE] rounded-full transition-colors flex items-center justify-center"
+                    title="重新整理"
+                  >
+                    <Icon name="refresh-cw" size={20} className={isLoading ? "animate-spin" : ""} />
+                  </button>
+                </div>
+              </header>
+
+              <main className="max-w-4xl mx-auto px-4 mt-6 space-y-8">
+                
+                <section className="overflow-x-auto whitespace-nowrap hide-scrollbar py-2">
+                  <div className="flex gap-3 px-1">
+                    {GAMES.map(game => (
+                      <button
+                        key={game.id}
+                        onClick={() => setActiveGameId(game.id)}
+                        className={`px-5 py-2.5 rounded-full text-sm font-medium tracking-widest transition-all duration-300 ${
+                          activeGameId === game.id 
+                            ? 'bg-[#7A8274] text-white shadow-md' 
+                            : 'bg-white text-[#8A847C] border border-[#EBE8E3] hover:bg-[#F4F2EE]'
+                        }`}
+                      >
+                        {game.name}
+                      </button>
+                    ))}
+                  </div>
+                </section>
+
+                {usingMock && (
+                  <div className="bg-[#FAF4F3] border border-[#EADBE0] text-[#A67C79] px-5 py-4 rounded-2xl flex items-start gap-3 text-sm font-light leading-relaxed">
+                    <div className="mt-0.5"><Icon name="alert-circle" size={18} /></div>
+                    <p><strong>溫馨提示：</strong> 目前無法直接取得官方最新資料，系統已輕柔地為您切換至<strong>「模擬測試環境」</strong>，讓體驗不中斷。</p>
+                  </div>
+                )}
+
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-6 sm:gap-8">
+                  
+                  <section className="bg-white rounded-[2rem] shadow-sm p-6 sm:p-8 border border-[#EBE8E3]">
+                    <h2 className="text-base font-medium tracking-widest text-[#5C5752] border-b border-[#EBE8E3] pb-4 mb-6 flex items-center gap-3">
+                      <span className="w-2 h-2 rounded-full bg-[#A39B8B]"></span>
+                      {activeGame.name} 開出號碼
+                    </h2>
+
+                    {isLoading ? (
+                      <div className="py-16 text-center text-[#B5B0A8] flex flex-col items-center">
+                        <div className="mb-4 text-[#C5BAA1]"><Icon name="refresh-cw" size={28} className="animate-spin" /></div>
+                        <span className="text-sm tracking-widest font-light">擷取中...</span>
+                      </div>
+                    ) : selectedDraw ? (
+                      <div className="animate-in">
+                        
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 mb-8">
+                          {/* 賓果賓果專屬：日期選擇器 */}
+                          {activeGame.id === 'Bingo' && (
+                            <div className="flex flex-col gap-2">
+                              <label className="text-xs text-[#9A938A] font-medium tracking-widest">開獎日期</label>
+                              <input 
+                                type="date"
+                                max={getTaiwanDateString()}
+                                value={bingoDate}
+                                onChange={(e) => handleDateChange(e.target.value)}
+                                className="w-full bg-[#FDFCF9] border border-[#EBE8E3] text-[#5C5752] py-2.5 px-4 rounded-xl outline-none focus:ring-2 focus:ring-[#E6E2DC] font-medium tracking-wider"
+                              />
+                            </div>
+                          )}
+
+                          <div className={`flex flex-col gap-2 ${activeGame.id !== 'Bingo' && 'col-span-2'}`}>
+                            <label className="text-xs text-[#9A938A] font-medium tracking-widest">期別選擇</label>
+                            <div className="relative">
+                              <select 
+                                value={selectedDrawPeriod}
+                                onChange={(e) => setSelectedDrawPeriod(e.target.value)}
+                                className="w-full appearance-none bg-[#FDFCF9] border border-[#EBE8E3] text-[#5C5752] py-2.5 pl-4 pr-10 rounded-xl outline-none focus:ring-2 focus:ring-[#E6E2DC] font-medium tracking-wider"
+                              >
+                                {draws.map(d => (
+                                  <option key={d.period} value={d.period}>
+                                    第 {d.period} 期 {d.time ? `(${d.time})` : `(${d.date.replace(/-/g, '.')})`}
+                                  </option>
+                                ))}
+                              </select>
+                              <div className="absolute right-4 top-3.5 text-[#B5B0A8] pointer-events-none">
+                                <Icon name="chevron-down" size={16} />
+                              </div>
+                            </div>
+                          </div>
+                        </div>
+
+                        <div className="bg-[#FAF9F7] py-8 px-4 rounded-2xl border border-[#F0EFEB] text-center">
+                          <div className="flex flex-wrap justify-center items-center gap-y-2">
+                            {selectedDraw.numbers.map((num, idx) => (
+                              <Ball key={`main-${idx}`} number={num} isDigit={activeGame.isDigit} />
+                            ))}
+                            
+                            {selectedDraw.special && selectedDraw.special.length > 0 && (
+                              <>
+                                <div className="w-[1px] h-8 bg-[#E6E2DC] mx-3"></div>
+                                {selectedDraw.special.map((num, idx) => (
+                                  <Ball key={`spec-${idx}`} number={num} isSpecial={true} isDigit={activeGame.isDigit} />
+                                ))}
+                              </>
+                            )}
+                          </div>
+                        </div>
+                      </div>
+                    ) : (
+                      <div className="py-16 text-center text-[#B5B0A8] text-sm tracking-widest font-light">指定日期尚無資料</div>
+                    )}
+                  </section>
+
+                  <section className="bg-white rounded-[2rem] shadow-sm p-6 sm:p-8 border border-[#EBE8E3] flex flex-col">
+                    <div className="border-b border-[#EBE8E3] pb-4 mb-6 flex items-center justify-between">
+                      <h2 className="text-base font-medium tracking-widest text-[#5C5752] flex items-center gap-3">
+                        <span className="w-2 h-2 rounded-full bg-[#9A8F80]"></span>
+                        紀錄您的選號
+                      </h2>
+                      {/* 清除按鈕 */}
+                      <button 
+                        onClick={clearPicks} 
+                        className="text-[#9A938A] hover:text-[#A67C79] flex items-center gap-1.5 text-sm font-light transition-colors bg-[#FDFCF9] px-3 py-1.5 rounded-full border border-[#EBE8E3]"
+                      >
+                        <Icon name="trash-2" size={14} /> 清除
+                      </button>
+                    </div>
+
+                    <div className="flex-grow">
+                      <p className="text-xs text-[#9A938A] mb-3 font-medium tracking-widest flex items-center justify-between">
+                        <span>主支號碼</span>
+                        <span className="font-light">
+                          {activeGame.placeholder ? activeGame.placeholder : !activeGame.isDigit ? `1 ~ ${activeGame.mainMax}` : ''}
+                        </span>
+                      </p>
+                      
+                      <div className="flex flex-wrap gap-2.5 mb-8">
+                        {userMainPicks.map((val, idx) => (
+                          <input
+                            key={`u-main-${idx}`}
+                            type={activeGame.isDigit ? "number" : "text"}
+                            inputMode="numeric"
+                            maxLength={2}
+                            value={val}
+                            onChange={(e) => handleMainPickChange(idx, e.target.value)}
+                            className={`w-[3.25rem] h-[3.25rem] sm:w-[3.5rem] sm:h-[3.5rem] text-center text-xl font-medium border rounded-2xl outline-none transition-all duration-300 focus:shadow-sm
+                              ${checkResult && checkResult.mainMatches.includes(idx) 
+                                ? 'border-[#C5BAA1] bg-[#FDFCF9] text-[#8F8367]' 
+                                : 'border-[#EBE8E3] bg-[#FDFCF9] text-[#5C5752] focus:border-[#C5BAA1] focus:bg-white'}`}
+                          />
+                        ))}
+                      </div>
+
+                      {activeGame.specialCount > 0 && (
+                        <>
+                          <p className="text-xs text-[#9A938A] mb-3 font-medium tracking-widest flex items-center justify-between">
+                            <span>第二區 / 特別號</span>
+                            <span className="font-light">1 ~ {activeGame.specialMax}</span>
+                          </p>
+                          <div className="flex flex-wrap gap-2.5 mb-8">
+                            {userSpecialPicks.map((val, idx) => (
+                              <input
+                                key={`u-spec-${idx}`}
+                                type="text"
+                                inputMode="numeric"
+                                maxLength={2}
+                                value={val}
+                                onChange={(e) => handleSpecialPickChange(idx, e.target.value)}
+                                className={`w-[3.25rem] h-[3.25rem] sm:w-[3.5rem] sm:h-[3.5rem] text-center text-xl font-medium border rounded-2xl outline-none transition-all duration-300 focus:shadow-sm
+                                  ${checkResult && checkResult.specialMatches.includes(idx) 
+                                    ? 'border-[#C89F9C] bg-[#FFFBFB] text-[#A67C79]' 
+                                    : 'border-[#EBE8E3] bg-[#FDFCF9] text-[#5C5752] focus:border-[#C89F9C] focus:bg-white'}`}
+                              />
+                            ))}
+                          </div>
+                        </>
+                      )}
+                    </div>
+
+                    <div className="mt-4">
+                      <button 
+                        onClick={runCheck}
+                        disabled={isLoading || !selectedDraw || selectedDraw.numbers.length === 0}
+                        className="w-full bg-[#7A8274] hover:bg-[#687063] text-white font-light tracking-widest py-3.5 rounded-2xl shadow-sm transition-colors flex justify-center items-center gap-2 disabled:opacity-50"
+                      >
+                        <Icon name="check-circle-2" size={18} />
+                        單期核對
+                      </button>
+                    </div>
+
+                    {activeGame.id === 'Bingo' && (
+                      <div className="mt-8 pt-6 border-t border-[#EBE8E3] space-y-4">
+                        
+                        <div className="flex items-end justify-between mb-2">
+                          <p className="text-xs font-medium tracking-widest text-[#9A938A]">預計投注試算與進階回測</p>
+                          <p className="text-xs font-medium tracking-widest text-[#7A746B]">
+                            投注總額：<span className="text-[#C89F9C] text-lg font-bold ml-1">NT$ {((parseInt(bingoPeriods) || 0) * (parseInt(bingoMultiplier) || 0) * 25).toLocaleString()}</span>
+                          </p>
+                        </div>
+
+                        <div className="flex flex-col gap-3">
+
+                          {/* 期數與倍數輸入框 (計算器) */}
+                          <div className="flex gap-3 h-[3.25rem]">
+                            <div className="flex items-center justify-center bg-[#FDFCF9] border border-[#EBE8E3] rounded-2xl px-4 flex-1 transition-colors focus-within:border-[#9A8F80]">
+                              <span className="text-[#8A847C] text-sm font-light whitespace-nowrap mr-2">期數</span>
+                              <input
+                                type="number"
+                                min="1"
+                                value={bingoPeriods}
+                                onChange={(e) => setBingoPeriods(e.target.value)}
+                                className="w-full bg-transparent text-[#5C5752] font-medium outline-none text-center text-lg"
+                              />
+                            </div>
+                            <div className="flex items-center justify-center bg-[#FDFCF9] border border-[#EBE8E3] rounded-2xl px-4 flex-1 transition-colors focus-within:border-[#9A8F80]">
+                              <span className="text-[#8A847C] text-sm font-light whitespace-nowrap mr-2">倍數</span>
+                              <input
+                                type="number"
+                                min="1"
+                                max="50"
+                                value={bingoMultiplier}
+                                onChange={(e) => setBingoMultiplier(e.target.value)}
+                                className="w-full bg-transparent text-[#5C5752] font-medium outline-none text-center text-lg"
+                              />
+                            </div>
+                          </div>
+
+                          <button 
+                            onClick={handleMultiCheck}
+                            disabled={isLoading || draws.length === 0}
+                            className="w-full bg-[#9A8F80] hover:bg-[#887D6F] text-white font-light tracking-widest py-3 rounded-2xl shadow-sm transition-colors flex justify-center items-center gap-2 disabled:opacity-50"
+                          >
+                            <Icon name="list-ordered" size={18} />
+                            選定日期全期掃描
+                          </button>
+
+                          <div className="flex items-stretch gap-2 h-[3.25rem]">
+                            <div className="flex items-center justify-center bg-[#FDFCF9] border border-[#EBE8E3] rounded-2xl px-4 flex-1 transition-colors focus-within:border-[#9A8F80]">
+                              <span className="text-[#8A847C] text-sm font-light whitespace-nowrap mr-2">回溯</span>
+                              <input
+                                type="number"
+                                min="1"
+                                max="300"
+                                value={backtestCount}
+                                onChange={(e) => setBacktestCount(e.target.value)}
+                                className="w-14 bg-transparent text-[#5C5752] font-medium outline-none text-center text-lg"
+                                placeholder="期數"
+                              />
+                              <span className="text-[#8A847C] text-sm font-light whitespace-nowrap ml-2">期</span>
+                            </div>
+                            <button 
+                              onClick={handleBacktestCheck}
+                              disabled={isLoading || !selectedDraw}
+                              className="bg-[#A39B8B] hover:bg-[#91897A] text-white font-light tracking-widest px-6 rounded-2xl shadow-sm transition-colors flex justify-center items-center whitespace-nowrap disabled:opacity-50"
+                            >
+                              <div className="mr-2"><Icon name="history" size={16} /></div>
+                              開始
+                            </button>
+                          </div>
+                        </div>
+                      </div>
+                    )}
+                  </section>
+                </div>
+
+                {checkResult && (
+                  <section key={checkResult.timestamp} className={`rounded-[2rem] shadow-sm p-8 text-center animate-in transition-all duration-500 border ${
+                    (checkResult.mainMatches.length > 0 || checkResult.specialMatches.length > 0)
+                      ? 'bg-[#FCFAF5] border-[#E8E2D2]'
+                      : 'bg-white border-[#EBE8E3]'
+                  }`}>
+                    {(checkResult.mainMatches.length > 0 || checkResult.specialMatches.length > 0) ? (
+                      <>
+                        <h3 className="text-xl font-medium tracking-widest text-[#8F8367] mb-3">美好降臨，幸運對中</h3>
+                        <p className="text-[#7A746B] font-light tracking-wide mb-4">
+                          主支對中 <strong className="text-2xl font-medium text-[#8F8367] mx-1">{checkResult.mainMatches.length}</strong> 顆
+                          {activeGame.specialCount > 0 && (
+                             <span>，特別號對中 <strong className="text-2xl font-medium text-[#C89F9C] mx-1">{checkResult.specialMatches.length}</strong> 顆</span>
+                          )}
+                        </p>
+                        <p className="text-xs text-[#B5B0A8] tracking-widest">詳細獎金請依官方公佈為準，上方已為您標註幸運號碼。</p>
+                      </>
+                    ) : (
+                      <>
+                        <h3 className="text-lg font-medium tracking-widest text-[#9A938A] mb-3">差一點點，下次好運</h3>
+                        <p className="text-[#B5B0A8] text-sm tracking-widest font-light">這組號碼沒有中獎，換個組合再試試吧。</p>
+                      </>
+                    )}
+                  </section>
+                )}
+
+                {multiCheckResult && (
+                  <section key={multiCheckResult.timestamp} className={`rounded-[2rem] shadow-sm p-8 animate-in transition-all duration-500 border ${
+                    multiCheckResult.totalWin > 0
+                      ? 'bg-[#F9F8F6] border-[#E6E0D8]'
+                      : 'bg-white border-[#EBE8E3]'
+                  }`}>
+                    <div className="text-center mb-8">
+                      <h3 className="text-xl font-medium tracking-widest text-[#7A746B] mb-3">
+                        {multiCheckResult.type === 'today' ? `${multiCheckResult.targetDate.replace(/-/g, '.')} 全期 ‧ 對獎紀錄` : `過去 ${multiCheckResult.requestedCount} 期 ‧ 回測紀錄`}
+                      </h3>
+                      
+                      {multiCheckResult.type === 'today' ? (
+                        <p className="text-[#9A938A] font-light tracking-wide text-sm">
+                          {multiCheckResult.stars} 星玩法 / 共為您比對了該日開出的 {multiCheckResult.totalDraws} 期
+                        </p>
+                      ) : (
+                        <div className="text-[#9A938A] font-light tracking-wide text-sm">
+                          <p>{multiCheckResult.stars} 星玩法 / 從第 {multiCheckResult.startPeriod} 期開始回溯</p>
+                          <p className="mt-1">
+                            實際比對 {multiCheckResult.actualCount} 期 
+                            {multiCheckResult.actualCount < multiCheckResult.requestedCount && <span className="text-[#C89F9C]"> (資料僅存至第 {multiCheckResult.endPeriod} 期)</span>}
+                          </p>
+                        </div>
+                      )}
+
+                      <p className="text-xs text-[#B5B0A8] mt-4 tracking-widest">
+                        區間預估花費：NT$ {multiCheckResult.totalCost.toLocaleString()}
+                        <span className="ml-1 tracking-wider text-[#C89F9C]">(以 1 注 {multiCheckResult.multiplier} 倍計算)</span>
+                      </p>
+                    </div>
+                    
+                    {multiCheckResult.totalWin > 0 ? (
+                      <div className="bg-white rounded-[1.5rem] p-6 sm:p-8 shadow-sm border border-[#EBE8E3]">
+                        <div className="grid grid-cols-2 gap-4 text-center mb-6 pb-6 border-b border-[#F0EFEB]">
+                          <div>
+                            <p className="text-xs tracking-widest text-[#B5B0A8] mb-2">總計贏得</p>
+                            <p className="text-2xl font-medium text-[#C89F9C] tracking-wider">NT$ {multiCheckResult.totalWin.toLocaleString()}</p>
+                          </div>
+                          <div className="border-l border-[#F0EFEB]">
+                            <p className="text-xs tracking-widest text-[#B5B0A8] mb-2">實際損益</p>
+                            <p className={`text-2xl font-medium tracking-wider ${multiCheckResult.totalWin - multiCheckResult.totalCost > 0 ? 'text-[#D67B77]' : multiCheckResult.totalWin - multiCheckResult.totalCost === 0 ? 'text-[#9A938A]' : 'text-[#7A8274]'}`}>
+                              {multiCheckResult.totalWin - multiCheckResult.totalCost > 0 ? '+' : ''}{(multiCheckResult.totalWin - multiCheckResult.totalCost).toLocaleString()}
+                            </p>
+                          </div>
+                        </div>
+                        
+                        <h4 className="font-medium tracking-widest text-[#7A746B] mb-4 text-sm flex items-center gap-2">
+                          幸運明細 <span className="text-xs font-light text-[#B5B0A8]">(共 {multiCheckResult.winningDraws.length} 期)</span>
+                        </h4>
+                        
+                        <div className="max-h-60 overflow-y-auto pr-2 space-y-3 hide-scrollbar">
+                          {multiCheckResult.winningDraws.map((win, idx) => (
+                            <div key={idx} className="flex justify-between items-center p-4 bg-[#FDFCF9] rounded-xl border border-[#F0EFEB] hover:bg-[#F9F8F6] transition-colors">
+                              <div className="flex flex-col sm:flex-row sm:items-center gap-1 sm:gap-4">
+                                <span className="font-medium text-[#7A746B] tracking-wider">
+                                  第 {win.period} 期 {win.time && <span className="text-sm font-light text-[#A39B8B] ml-1">({win.time})</span>}
+                                </span>
+                                <span className="text-xs bg-white px-3 py-1 rounded-full border border-[#EBE8E3] text-[#9A938A] tracking-widest w-fit">中 {win.matchCount} 顆</span>
+                              </div>
+                              <div className="font-medium text-[#C89F9C] tracking-wider">
+                                + ${win.prize.toLocaleString()}
+                              </div>
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+                    ) : (
+                      <div className="text-center bg-white py-10 px-4 rounded-[1.5rem] border border-[#EBE8E3]">
+                        <p className="text-base font-medium tracking-widest text-[#9A938A] mb-3">
+                          在{multiCheckResult.type === 'today' ? '選定日期已開' : `過去 ${multiCheckResult.actualCount} `}期數中未見中獎
+                        </p>
+                        <p className="text-lg font-medium text-[#7A8274] mb-5 tracking-wider">實際損益：-{multiCheckResult.totalCost.toLocaleString()}</p>
+                        <p className="text-[#B5B0A8] text-xs tracking-widest font-light">改變幾個幸運數字，或許會有不同的結果。</p>
+                      </div>
+                    )}
+                  </section>
+                )}
+
+              </main>
+            </div>
+          );
+        }
+
+        const root = ReactDOM.createRoot(document.getElementById('root'));
+        root.render(<App />);
+    </script>
+</body>
+</html>
